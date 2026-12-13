@@ -349,17 +349,22 @@ footer img{height:60px}
       <div id="items"></div>
       <div class="sum">
         <div><span>המוצרים</span><span id="itemsTotal"></span></div>
+        <div id="discRow" style="display:none;color:#4F7A55;font-weight:700"><span id="discLbl"></span><span id="disc"></span></div>
         <div><span>משלוח</span><span>35 ₪</span></div>
         <div class="tot"><span>סה״כ לתשלום</span><span id="total"></span></div>
       </div>
+      <div id="refBox" style="display:none;background:#FFF8EC;border:1.5px dashed #C9A86A;border-radius:16px;padding:12px 14px;text-align:center;font-weight:700;line-height:1.5"></div>
       <label class="f">השם שלי<input id="name" type="text" autocomplete="name" placeholder="שם מלא"></label>
+      <label class="f">הטלפון שלי (וואטסאפ)<input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="05X-XXXXXXX"></label>
+      <label class="f">המייל שלי (לא חובה)<input id="email" type="email" inputmode="email" autocomplete="email" dir="ltr" placeholder="name@gmail.com"></label>
       <label class="f">הכתובת שלי<input id="address" type="text" autocomplete="street-address" placeholder="רחוב, מספר, עיר"></label>
+      <label style="display:flex;gap:10px;align-items:flex-start;font-size:15px;font-weight:600"><input id="mkt" type="checkbox" style="width:22px;height:22px;flex:0 0 auto;margin-top:2px;accent-color:#8A5A3C">אשמח לקבל מהוויה עדכונים ומבצעים במייל ובוואטסאפ (לא חובה)</label>
       <div role="group" aria-label="אמצעי תשלום" style="display:flex;flex-direction:column;gap:8px">
         <span style="font-weight:700">הכי נוח לי לשלם ב:</span>
         <div class="pays" id="pays"></div>
       </div>
       <a id="send" class="btn" href="#" target="_blank" rel="noopener" style="display:none">שליחת ההזמנה בווטסאפ</a>
-      <div id="notReady" class="disabled">מלאי שם, כתובת ואיך נוח לך לשלם כדי לשלוח את ההזמנה</div>
+      <div id="notReady" class="disabled">מלאי שם, טלפון, כתובת ואיך נוח לך לשלם כדי לשלוח את ההזמנה</div>
       <div id="payBox" style="display:none;flex-direction:column;gap:8px">
         <a id="payCard" class="btn outline" href="#" target="_blank" rel="noopener"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>לתשלום מאובטח באשראי</a>
         <p id="payNote" class="small" style="text-align:center"></p>
@@ -465,6 +470,25 @@ footer img{height:60px}
   var PAYS = ['ביט','פייבוקס','אשראי'];
   var cart = {}, bubu = {}, size = 'M', pay = '';
   var $ = function (id) { return document.getElementById(id); };
+
+  /* ===== מועדון השגרירות: קוד הפניה ושמירת הזמנה ===== */
+  var SB_URL = 'https://tgjdmujhddvqejjhedcp.supabase.co', SB_KEY = 'sb_publishable_0liJtOBiz-KwMNGwT1zdwg_7T82DY_l';
+  var REF = '', REF_OK = false, REF_NAME = '', LAST = null, sending = false;
+  try {
+    var qref = new URLSearchParams(location.search).get('ref');
+    if (qref && /^[A-Za-z0-9]{5}$/.test(qref)) { REF = qref.toUpperCase(); localStorage.setItem('hv_ref', JSON.stringify({ c: REF, t: Date.now() })); }
+    else { var sref = JSON.parse(localStorage.getItem('hv_ref') || 'null'); if (sref && Date.now() - sref.t < 30 * 864e5) REF = sref.c; }
+  } catch (e) {}
+  function sbRpc(fn, body) {
+    return fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: { 'apikey': SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.ok ? r.json() : null; });
+  }
+  if (REF) sbRpc('ambassador_page', { p_code: REF }).then(function (p) {
+    if (p && p.code) { REF_OK = true; REF_NAME = p.first_name || ''; }
+    else { REF = ''; try { localStorage.removeItem('hv_ref'); } catch (e) {} }
+    render();
+  }, function () {});
+  function normPhone(p) { var d = String(p || '').replace(/\D/g, ''); if (d.indexOf('972') === 0) d = '0' + d.slice(3); return d; }
   var check = '<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#8A5A3C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>';
 
   document.querySelectorAll('.js-wa-main').forEach(function (a) { a.href = wa('כן אני ממש רוצה לראות את הקטלוג של המטפחות :)'); });
@@ -527,7 +551,22 @@ footer img{height:60px}
 
   $('pays').innerHTML = PAYS.map(function (p) { return '<button type="button" data-pay="' + p + '">' + p + '</button>'; }).join('');
   $('pays').addEventListener('click', function (e) { var b = e.target.closest('button[data-pay]'); if (!b) return; pay = b.dataset.pay; render(); });
-  $('name').addEventListener('input', render); $('address').addEventListener('input', render);
+  $('name').addEventListener('input', render); $('address').addEventListener('input', render); $('phone').addEventListener('input', render);
+  $('send').addEventListener('click', function (e) {
+    e.preventDefault();
+    if (sending || !LAST) return;
+    sending = true;
+    var a = $('send'), orig = a.textContent, L = LAST, done = false;
+    a.textContent = 'שולחת…';
+    var go = function (no) {
+      if (done) return; done = true; sending = false; a.textContent = orig;
+      location.href = wa(L.msg(no));
+    };
+    setTimeout(function () { go(''); }, 4000);
+    sbRpc('create_order', { p_ref: REF_OK ? REF : null, p_name: L.name, p_phone: L.phone, p_email: L.email || null, p_consent: $('mkt').checked,
+      p_address: L.address, p_pay: L.pay, p_items: L.items, p_scarves: L.scarves, p_free: L.free, p_total: L.total })
+      .then(function (j) { go(j && j.order_no ? j.order_no : ''); }, function () { go(''); });
+  });
 
   $('items').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]'); if (!b) return;
@@ -549,11 +588,13 @@ footer img{height:60px}
     }
     document.querySelectorAll('#pays button').forEach(function (b) { var on = b.dataset.pay === pay; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 
-    var rows = [], lines = [], bubuCount = 0, itemsTotal = 0, count = 0;
+    var rows = [], lines = [], bubuCount = 0, itemsTotal = 0, count = 0, units = [], items = [];
     ['n', 'f', 'o'].forEach(function (g) {
       ORDER[g].forEach(function (id) {
         var q = cart[id]; if (!q) return; var p = ITEMS[id];
         itemsTotal += p.price * q; count += q;
+        for (var u = 0; u < q; u++) units.push(p.price);
+        items.push({ name: p.msg, qty: q, price: p.price });
         lines.push('• ' + p.msg + (q > 1 ? ' (x' + q + ')' : ''));
         rows.push(row(p.imgs[0], p.label, p.price, q, id));
       });
@@ -562,10 +603,28 @@ footer img{height:60px}
     SIZES.forEach(function (s) {
       var q = bubu[s[0]]; if (!q) return; bubuCount += q;
       lines.push('• בובושיק מידה ' + s[0] + (q > 1 ? ' (x' + q + ')' : ''));
+      items.push({ name: 'בובושיק', size: s[0], qty: q, price: BUBU });
       rows.push(row(bubuImg, 'בובושיק · מידה ' + s[0], BUBU, q, 'b' + s[0]));
     });
     itemsTotal += bubuCount * BUBU; count += bubuCount;
-    var total = count ? itemsTotal + SHIP : 0;
+    // קוד שגרירה: על כל 3 מטפחות – הזולה במתנה (לא כולל בובושיק)
+    var free = 0, disc = 0;
+    if (REF_OK) {
+      units.sort(function (a, b) { return a - b; });
+      free = Math.floor(units.length / 3);
+      for (var fi = 0; fi < free; fi++) disc += units[fi];
+    }
+    var total = count ? itemsTotal - disc + SHIP : 0;
+    $('discRow').style.display = disc ? 'flex' : 'none';
+    $('discLbl').textContent = (free === 1 ? 'מטפחת במתנה' : free + ' מטפחות במתנה') + ' (קוד ' + REF + ')';
+    $('disc').textContent = '−' + disc + ' ₪';
+    $('refBox').style.display = REF_OK && count ? 'block' : 'none';
+    if (REF_OK) {
+      var left = 3 - (units.length % 3);
+      $('refBox').textContent = '🎁 הגעת דרך ' + (REF_NAME || 'שגרירה') + ' · קוד ' + REF + ': שתי מטפחות – והשלישית במתנה! ' +
+        (free ? '(' + (free === 1 ? 'מטפחת אחת' : free + ' מטפחות') + ' במתנה בעגלה) ' : '') +
+        (left === 1 ? 'הוסיפי עוד מטפחת אחת – והיא במתנה 💛' : '') + ' (לא כולל בובושיק)';
+    }
 
     $('empty').style.display = count ? 'none' : 'block';
     $('full').style.display = count ? 'flex' : 'none';
@@ -591,14 +650,24 @@ footer img{height:60px}
         ? 'התשלום יהיה על סך ' + total + ' ₪, דרך Grow'
         : 'בעמוד התשלום הקלידי את הסכום: ' + total + ' ₪';
     }
-    var name = $('name').value.trim(), address = $('address').value.trim();
-    var ready = count > 0 && name && address && pay;
+    var name = $('name').value.trim(), address = $('address').value.trim(), phone = normPhone($('phone').value);
+    var ready = count > 0 && name && address && pay && /^05\d{8}$/.test(phone);
     $('send').style.display = ready ? 'flex' : 'none';
     $('notReady').style.display = ready ? 'none' : 'flex';
+    LAST = null;
     if (ready) {
-      $('send').href = wa('היי! אני רוצה להזמין:\n' + lines.join('\n') +
-        '\n\nיאלה שלחי לי קישור לתשלום על סך: ' + total + ' ₪ (כולל משלוח 35 ₪) ותארזי לי 🙂' +
-        '\n\nהכתובת שלי היא: ' + address + '\nוהשם שלי: ' + name + '\nהכי נוח לי לשלם ב: ' + pay);
+      var email = $('email').value.trim();
+      var msg = function (no) {
+        return 'היי! אני רוצה להזמין:\n' + lines.join('\n') +
+          (disc ? '\n\n🎁 קוד הטבה ' + REF + ': ' + (free === 1 ? 'מטפחת אחת' : free + ' מטפחות') + ' במתנה (−' + disc + ' ₪)' : (REF_OK ? '\n\nקוד הפניה: ' + REF : '')) +
+          '\n\nיאלה שלחי לי קישור לתשלום על סך: ' + total + ' ₪ (כולל משלוח 35 ₪) ותארזי לי 🙂' +
+          '\n\nהכתובת שלי היא: ' + address + '\nוהשם שלי: ' + name + '\nהטלפון שלי: ' + phone +
+          (email ? '\nהמייל שלי: ' + email : '') + '\nהכי נוח לי לשלם ב: ' + pay +
+          (no ? '\n\nמספר הזמנה: ' + no : '');
+      };
+      LAST = { msg: msg, name: name, phone: phone, email: email, address: address, pay: pay, consent: $('mkt').checked,
+        items: items, scarves: units.length, free: free, total: total };
+      $('send').href = wa(msg(''));
     }
   }
   function row(img, label, price, q, key) {
