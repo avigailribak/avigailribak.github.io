@@ -265,7 +265,7 @@ function adminLogin() {
     <label class="l">מייל</label><input id="em" type="email" dir="ltr" inputmode="email"><div id="m"></div><button class="btn" id="go" style="margin-top:12px">שלחי לי קישור כניסה</button></div>`;
   document.getElementById('go').onclick = async () => {
     const email = document.getElementById('em').value.trim();
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: PAGE + '?admin=1', shouldCreateUser: false } });
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: PAGE + '?admin=1', shouldCreateUser: true } });
     flash(document.getElementById('m'), error ? errText(error) : 'נשלח! פתחי את המייל ולחצי על הקישור.', !error);
   };
 }
